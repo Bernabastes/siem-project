@@ -1,0 +1,51 @@
+version: "3.9"
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: siem
+    ports:
+      - "5435:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d siem"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  collector:
+    build: 
+      context: .
+      dockerfile: collector/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://user:password@db:5432/siem
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./test_logs:/app/test_logs
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    command: ["npm", "start", "--", "-p", "3002"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://user:password@db:5432/siem
+      - JWT_SECRET=your-strong-secret-key
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+    ports:
+      - "3002:3002"
+    restart: unless-stopped
+
+volumes:
+  db_data:
